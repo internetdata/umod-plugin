@@ -81,7 +81,7 @@ internal static partial class Tests
         True("and those answers are kept", answers.Count == 2);
         config.ApiKey = "";
         settle.Invoke(plugin, new object[] { "203.0.113.9", 200, partial });
-        True("without a key such an answer isn't kept", answers.Count == 2);
+        True("without a key too, since every such answer has the same fields", answers.Count == 3 && log.Lines.Count == 1);
     }
 
     // As much of Oxide as a plugin's config and log lines need.

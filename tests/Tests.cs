@@ -9,63 +9,44 @@ internal static partial class Tests
 {
     private static int failed;
 
-    private static readonly Dictionary<string, bool> VpnAndTor = new Dictionary<string, bool>
+    private static readonly Verdict.Rules VpnAndTor = On("is_vpn", "is_tor");
+
+    private static Verdict.Rules On(params string[] flags)
     {
-        ["is_vpn"] = true,
-        ["is_tor"] = true,
-        ["is_hosting"] = false,
-    };
+        var rules = new Verdict.Rules();
+        foreach (string flag in flags)
+        {
+            rules.KickOn[flag] = true;
+        }
+        rules.KickOn["is_place"] = false;
+        return rules;
+    }
 
     private static int Main()
     {
         Check("a VPN is kicked", Verdict.Decide(200, "{\"is_vpn\":true,\"is_tor\":false}", VpnAndTor),
-            kick: true, flag: "is_vpn", cacheable: true);
-        Check("Tor is kicked", Verdict.Decide(200, "{\"is_vpn\":false,\"is_tor\":true}", VpnAndTor),
-            kick: true, flag: "is_tor", cacheable: true);
+            kick: true, why: "is_vpn", cacheable: true);
+        Check("Tor is kicked, whatever else the key lacks", Verdict.Decide(200, "{\"is_tor\":true}", VpnAndTor),
+            kick: true, why: "is_tor", cacheable: true);
         Check("a clean answer lets in", Verdict.Decide(200, "{\"is_vpn\":false,\"is_tor\":false}", VpnAndTor),
             kick: false, cacheable: true);
         Check("a flag turned off never kicks",
-            Verdict.Decide(200, "{\"is_vpn\":false,\"is_tor\":false,\"is_hosting\":true}", VpnAndTor),
-            kick: false, cacheable: true);
-        Check("a missing is_vpn lets in, noted and not cached", Verdict.Decide(200, "{\"is_tor\":false}", VpnAndTor),
-            kick: false, cacheable: false, note: true);
-        Check("a missing is_vpn still kicks Tor", Verdict.Decide(200, "{\"is_tor\":true}", VpnAndTor),
-            kick: true, flag: "is_tor", cacheable: true);
-        var hosting = new Dictionary<string, bool>
-        {
-            ["is_vpn"] = true, ["is_tor"] = true, ["is_hosting"] = true, ["is_resproxy"] = true,
-        };
-        Verdict.Result partial = Verdict.Decide(200, "{\"is_vpn\":false,\"is_tor\":false}", hosting);
-        Check("an answer with some of the flags is kept", partial, kick: false, cacheable: true);
-        Same("the flags it lacks are named", string.Join(" ", partial.Missing ?? new List<string>()),
-            "is_hosting is_resproxy");
-        Check("without a key it isn't, since the next lookup may have them",
-            Verdict.Decide(200, "{\"is_vpn\":false,\"is_tor\":false}", hosting, false),
-            kick: false, cacheable: false, note: true);
-        Check("an answer with none of the flags isn't kept",
-            Verdict.Decide(200, "{}", new Dictionary<string, bool> { ["is_hosting"] = true }),
-            kick: false, cacheable: false, note: true);
-        const string relay = "{\"is_vpn\":false,\"is_tor\":false,\"is_relay\":true,\"is_hosting\":true,\"is_resproxy\":true}";
-        Check("a relay is no hosting and no proxy", Verdict.Decide(200, relay, hosting), kick: false, cacheable: true);
-        hosting["is_relay"] = true;
-        Check("a relay is kicked once relays are", Verdict.Decide(200, relay, hosting),
-            kick: true, flag: "is_relay", cacheable: true);
-        Check("a spent key's 429 lets in", Verdict.Decide(429, "", VpnAndTor),
-            kick: false, cacheable: false, error: true);
+            Verdict.Decide(200, "{\"is_vpn\":false,\"is_tor\":false,\"is_place\":true}", VpnAndTor), kick: false, cacheable: true);
+        Verdict.Result partial = Verdict.Decide(200, "{\"is_tor\":false}", On("is_vpn", "is_tor", "is_hosting"));
+        Check("an answer without some of the flags is kept", partial, kick: false, cacheable: true);
+        Same("the flags it lacks are named", string.Join(" ", partial.Missing), "is_vpn is_hosting");
+        const string relay = "{\"is_vpn\":false,\"is_relay\":true,\"is_hosting\":true,\"is_resproxy\":true}";
+        Check("a relay is no hosting and no proxy",
+            Verdict.Decide(200, relay, On("is_vpn", "is_hosting", "is_resproxy")), kick: false, cacheable: true);
+        Check("a relay is kicked once relays are", Verdict.Decide(200, relay, On("is_relay")),
+            kick: true, why: "is_relay", cacheable: true);
+        Phones();
+        CountriesAndNetworks();
+        Check("a spent quota's 429 lets in", Verdict.Decide(429, "", VpnAndTor), kick: false, cacheable: false, error: true);
         Same("a refusal is logged in the API's words",
-            Verdict.Decide(429, "{\"error\":\"lookups without an API key are used up\"}", VpnAndTor).Error,
-            "lookups without an API key are used up");
-        Same("a refusal with no words is its status", Verdict.Decide(429, "", VpnAndTor).Error, "HTTP 429");
-        Same("a refusal with blank words is its status", Verdict.Decide(502, "{\"error\":\"\"}", VpnAndTor).Error,
-            "HTTP 502");
-        Check("a capped answer lets in", Verdict.Decide(200, "{\"cap_reached\":true,\"is_tor\":false}", VpnAndTor),
-            kick: false, cacheable: false, error: true);
-        Check("a cap_reached that is no flag leaves the verdict to the flags",
-            Verdict.Decide(200, "{\"cap_reached\":\"soon\",\"is_vpn\":true,\"is_tor\":false}", VpnAndTor),
-            kick: true, flag: "is_vpn", cacheable: true);
-        Check("a cap_reached that is a group leaves it too",
-            Verdict.Decide(200, "{\"cap_reached\":{},\"is_vpn\":false,\"is_tor\":false}", VpnAndTor),
-            kick: false, cacheable: true);
+            Verdict.Decide(429, "{\"error\":\"this organization's quota is used\"}", VpnAndTor).Error,
+            "this organization's quota is used");
+        Same("a refusal with no words is its status", Verdict.Decide(502, "{\"error\":\"\"}", VpnAndTor).Error, "HTTP 502");
         foreach (string empty in new[] { null, "", " " })
         {
             Check("an empty answer lets in", Verdict.Decide(200, empty, VpnAndTor),
@@ -85,6 +66,7 @@ internal static partial class Tests
         True("a range is no address", !Verdict.IsAddress("203.0.113.0/24") && !Verdict.IsAddress("2001:db8::/32"));
         Same("IPv6 in capitals", Verdict.Address(" 2001:DB8::1 "), "2001:db8::1");
         Settings();
+        Lists();
         ConfigFile();
         Settling();
         OneLookup();
@@ -93,12 +75,69 @@ internal static partial class Tests
         return failed == 0 ? 0 : 1;
     }
 
+    private static void Phones()
+    {
+        const string phone = "{\"is_carrier\":true,\"is_mobproxy\":true,\"is_ispproxy\":false}";
+        Verdict.Rules proxies = On("is_mobproxy", "is_ispproxy");
+        Verdict.Result let = Verdict.Decide(200, phone, proxies);
+        Check("a proxy on a phone network is let in", let, kick: false, cacheable: true);
+        True("and said so", let.Phone);
+        Check("a server's proxy there is kicked",
+            Verdict.Decide(200, phone.Replace("\"is_ispproxy\":false", "\"is_ispproxy\":true"), proxies),
+            kick: true, why: "is_ispproxy", cacheable: true);
+        proxies.KickPhoneProxies = true;
+        Check("it is kicked once the owner says so", Verdict.Decide(200, phone, proxies),
+            kick: true, why: "is_mobproxy", cacheable: true);
+    }
+
+    private static void CountriesAndNetworks()
+    {
+        const string brazil = "{\"is_tor\":false,\"is_vpn\":false,\"location\":{\"country\":\"BR\"},\"asn\":{\"asn\":64500}}";
+        Verdict.Rules kick = On("is_tor");
+        kick.KickCountries = new List<string> { "BR" };
+        Verdict.Result kicked = Verdict.Decide(200, brazil, kick);
+        Check("a country on the list is kicked", kicked, kick: true, why: "country BR", cacheable: true);
+        Same("and told of the country", kicked.Message, "KickedCountry");
+        Verdict.Rules only = On("is_tor", "is_vpn");
+        only.OnlyCountries = new List<string> { "DE", "AT" };
+        Check("so is one that isn't among the only ones", Verdict.Decide(200, brazil, only),
+            kick: true, why: "country BR", cacheable: true);
+        Check("one of those is let in", Verdict.Decide(200, brazil.Replace("BR", "AT"), only), kick: false, cacheable: true);
+        Check("a VPN is told of the VPN, whose country isn't the player's",
+            Verdict.Decide(200, brazil.Replace("\"is_vpn\":false", "\"is_vpn\":true"), only),
+            kick: true, why: "is_vpn", cacheable: true);
+        Verdict.Rules network = On("is_tor");
+        network.KickNetworks = new List<string> { "AS64500" };
+        kicked = Verdict.Decide(200, brazil, network);
+        Check("a network on the list is kicked", kicked, kick: true, why: "network AS64500", cacheable: true);
+        Same("and told of the network", kicked.Message, "KickedNetwork");
+        Verdict.Result unknown = Verdict.Decide(200, "{\"is_tor\":false,\"is_vpn\":false,\"location\":{}}", only);
+        Check("an address nobody can place is let in", unknown, kick: false, cacheable: true);
+        True("which is no fault of the key", unknown.Missing.Count == 0);
+        Check("so is one of the owner's own network", Verdict.Decide(200, "{\"is_bogon\":true}", only), kick: false, cacheable: true);
+    }
+
+    private static void Lists()
+    {
+        var problems = new List<string>();
+        PluginConfig read = PluginConfig.Read(JObject.Parse("{\"Only countries\":[\"de\",\"uk\",\"EU\",\"Austria\"],"
+            + "\"Kick networks\":[\"as64500\",\"64501\",\"Example Hosting\",\"0\"],\"Kick countries\":\"BR\"}"), problems);
+        Same("countries in any case, and the UK by either code", string.Join(" ", read.OnlyCountries), "DE GB");
+        Same("networks with AS or without", string.Join(" ", read.KickNetworks), "AS64500 AS64501");
+        string said = string.Join(" ", problems);
+        True("each entry that is none is named", problems.Count == 5 && said.Contains("\"EU\"") && said.Contains("\"Austria\"")
+            && said.Contains("\"Example Hosting\"") && said.Contains("\"Kick countries\" should be a list"));
+        var fresh = new PluginConfig();
+        True("out of the box it kicks Tor alone, which any key answers", fresh.KickOn["is_tor"] && !fresh.KickOn["is_vpn"]
+            && fresh.OnlyCountries.Count + fresh.KickCountries.Count + fresh.KickNetworks.Count == 0 && !fresh.KickPhoneProxies);
+    }
+
     private static void Settings()
     {
         var problems = new List<string>();
         PluginConfig nulls = PluginConfig.Read(
             JObject.Parse("{\"ApiKey\":\"k\",\"Kick on\":null,\"Allowed addresses\":null}"), problems);
-        True("a null Kick on is the default", nulls.KickOn["is_vpn"] && nulls.KickOn["is_tor"] && !nulls.KickOn["is_relay"]);
+        True("a null Kick on is the default", nulls.KickOn["is_tor"] && !nulls.KickOn["is_vpn"]);
         True("a null allowed list allows no one", !nulls.Allows("203.0.113.7"));
         True("both nulls are named", problems.Count == 2 && string.Join(" ", problems).Contains("\"Kick on\"")
             && string.Join(" ", problems).Contains("\"Allowed addresses\""));
@@ -187,12 +226,10 @@ internal static partial class Tests
         Report(name, ok, "it isn't so");
     }
 
-    private static void Check(string name, Verdict.Result got, bool kick, bool cacheable, string flag = null,
-        bool note = false, bool error = false)
+    private static void Check(string name, Verdict.Result got, bool kick, bool cacheable, string why = null, bool error = false)
     {
-        bool ok = got.Kick == kick && got.Cacheable == cacheable && got.Flag == flag
-            && (got.Note != null) == note && (got.Error != null) == error;
-        Report(name, ok, $"kick={got.Kick} flag={got.Flag} cacheable={got.Cacheable} note={got.Note} error={got.Error}");
+        bool ok = got.Kick == kick && got.Cacheable == cacheable && got.Why == why && (got.Error != null) == error;
+        Report(name, ok, $"kick={got.Kick} why={got.Why} cacheable={got.Cacheable} error={got.Error}");
     }
 
     private static void Same(string name, string got, string want)

@@ -8,7 +8,7 @@ using Oxide.Core.Libraries.Covalence;
 namespace Oxide.Plugins
 {
     [Info("InternetData", "InternetData", "0.1.0")]
-    [Description("Checks each joining player's address with InternetData and keeps out the ones you choose.")]
+    [Description("Lets players in by country and network, and keeps out Tor, VPNs and proxies, by each address as it joins.")]
     public class InternetData : CovalencePlugin
     {
         private const string BypassPermission = "internetdata.bypass";
@@ -75,20 +75,20 @@ namespace Oxide.Plugins
         private void Settle(string address, int code, string body)
         {
             List<IPlayer> players = waiting.Leave(address);
-            Verdict.Result result = Verdict.Decide(code, body, config.KickOn, !string.IsNullOrEmpty(config.ApiKey));
+            Verdict.Result result = Verdict.Decide(code, body, config.Rules);
             if (result.Error != null)
             {
                 PrintError($"{address} let in, not checked: {result.Error}");
             }
-            else if (result.Note != null)
+            else if (result.Phone)
             {
-                PrintWarning($"{address} let in, not checked: {result.Note}");
+                Puts($"{address} let in: a proxy on a phone network, whose address thousands of people share");
             }
             foreach (string flag in result.Missing ?? new List<string>())
             {
                 if (saidMissing.Add(flag))
                 {
-                    PrintWarning($"{flag} is on under Kick on, but your key's answers don't have it, so it kicks no one");
+                    PrintWarning($"your config asks for {flag}, but your key's answers don't have it, so it kicks no one");
                 }
             }
             if (result.Cacheable)
@@ -115,8 +115,8 @@ namespace Oxide.Plugins
             {
                 return;
             }
-            Puts($"{player.Name} ({address}) kicked: {result.Flag}");
-            player.Kick(lang.GetMessage("Kicked", this, player.Id));
+            Puts($"{player.Name} ({address}) kicked: {result.Why}");
+            player.Kick(lang.GetMessage(result.Message, this, player.Id));
         }
 
         // The players waiting on each address's one lookup, on the server's main thread alone.
@@ -234,15 +234,28 @@ namespace Oxide.Plugins
             public string ApiKey = "";
 
             [JsonProperty("ApiKey note")]
-            public string ApiKeyNote = "Optional. Without a key some lookups answer without every flag, and"
-                + " those players are let in and logged. A free key, no card, is at https://app.internetdata.io."
-                + " Terms: https://internetdata.io/terms. Privacy: https://internetdata.io/privacy.";
+            public string ApiKeyNote = "Optional. A free key has its own quota, takes no card and is at"
+                + " https://app.internetdata.io. Terms: https://internetdata.io/terms."
+                + " Privacy: https://internetdata.io/privacy.";
+
+            [JsonProperty("Kick countries")]
+            public List<string> KickCountries = new List<string>();
+
+            [JsonProperty("Only countries")]
+            public List<string> OnlyCountries = new List<string>();
+
+            [JsonProperty("Kick networks")]
+            public List<string> KickNetworks = new List<string>();
+
+            [JsonProperty("Kick on note")]
+            public string KickOnNote = "Any key answers is_tor and is_relay, and the countries and networks above. The others"
+                + " take a paid plan, and one your key doesn't answer kicks no one: https://internetdata.io/pricing.";
 
             [JsonProperty("Kick on")]
             public Dictionary<string, bool> KickOn = new Dictionary<string, bool>
             {
-                ["is_vpn"] = true,
                 ["is_tor"] = true,
+                ["is_vpn"] = false,
                 ["is_relay"] = false,
                 ["is_resproxy"] = false,
                 ["is_ispproxy"] = false,
@@ -252,6 +265,9 @@ namespace Oxide.Plugins
                 ["is_hosting"] = false,
             };
 
+            [JsonProperty("Kick proxies on phone networks")]
+            public bool KickPhoneProxies = false;
+
             [JsonProperty("Allowed addresses")]
             public List<string> AllowedAddresses = new List<string>();
 
@@ -260,8 +276,33 @@ namespace Oxide.Plugins
 
             private static readonly HashSet<string> Names = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "ApiKey", "ApiKey note", "Kick on", "Allowed addresses", "Cache minutes",
+                "ApiKey", "ApiKey note", "Kick countries", "Only countries", "Kick networks", "Kick on note", "Kick on",
+                "Kick proxies on phone networks", "Allowed addresses", "Cache minutes",
             };
+
+            // Written out, since a code no answer ever has, such as EU among the only countries, would kick everyone.
+            private static readonly HashSet<string> Countries = new HashSet<string>((
+                "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ "
+                + "BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM "
+                + "DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS "
+                + "GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN "
+                + "KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ "
+                + "MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM "
+                + "PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV "
+                + "SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI "
+                + "VN VU WF WS XK YE YT ZA ZM ZW").Split(' '));
+
+            public Verdict.Rules Rules
+            {
+                get
+                {
+                    return new Verdict.Rules
+                    {
+                        KickOn = KickOn, KickCountries = KickCountries, OnlyCountries = OnlyCountries,
+                        KickNetworks = KickNetworks, KickPhoneProxies = KickPhoneProxies,
+                    };
+                }
+            }
 
             public bool Allows(string address)
             {
@@ -312,6 +353,13 @@ namespace Oxide.Plugins
                     }
                     return true;
                 });
+                Take(file, "Kick proxies on phone networks", "true or false", problems, value =>
+                {
+                    return bool.TryParse(value.ToString(), out read.KickPhoneProxies);
+                });
+                TakeList(file, "Kick countries", "a country's two-letter code", problems, read.KickCountries, Country);
+                TakeList(file, "Only countries", "a country's two-letter code", problems, read.OnlyCountries, Country);
+                TakeList(file, "Kick networks", "an AS number such as AS64500", problems, read.KickNetworks, Network);
                 Take(file, "Kick on", "a group of flags", problems, value =>
                 {
                     var flags = value as JObject;
@@ -356,6 +404,48 @@ namespace Oxide.Plugins
                     }
                 }
                 return read;
+            }
+
+            private static string Country(string entry)
+            {
+                string code = entry.Trim().ToUpperInvariant();
+                code = code == "UK" ? "GB" : code;
+                return Countries.Contains(code) ? code : null;
+            }
+
+            private static string Network(string entry)
+            {
+                string digits = entry.Trim().ToUpperInvariant();
+                digits = digits.StartsWith("AS") ? digits.Substring(2) : digits;
+                uint number;
+                return uint.TryParse(digits, out number) && number > 0 ? "AS" + number : null;
+            }
+
+            // A list whose wrong entries are named and left out, so the rest of it stands.
+            private static void TakeList(JObject from, string name, string wanted, List<string> problems, List<string> into,
+                Func<string, string> clean)
+            {
+                Take(from, name, "a list", problems, value =>
+                {
+                    var entries = value as JArray;
+                    if (entries == null)
+                    {
+                        return false;
+                    }
+                    foreach (JToken entry in entries)
+                    {
+                        string item = clean(entry.ToString());
+                        if (item != null)
+                        {
+                            into.Add(item);
+                        }
+                        else
+                        {
+                            problems.Add($"\"{entry}\" in \"{name}\" is not {wanted}, so it counts for nothing");
+                        }
+                    }
+                    return true;
+                });
             }
 
             // A setting the file leaves out has its default and is no mistake. One `take` refuses is.
@@ -407,6 +497,8 @@ namespace Oxide.Plugins
             lang.RegisterMessages(new Dictionary<string, string>
             {
                 ["Kicked"] = "This server does not allow connections through a VPN, proxy or Tor.",
+                ["KickedCountry"] = "This server is not open to players from your country.",
+                ["KickedNetwork"] = "This server does not allow connections from your network.",
             }, this);
         }
 
@@ -420,18 +512,34 @@ namespace Oxide.Plugins
                 "is_hosting", "is_resproxy", "is_dcproxy", "is_ispproxy", "is_mobproxy", "is_pubproxy",
             };
 
+            // The two kinds a phone with a proxy app is seen as. A phone network puts thousands of people behind one address, and
+            // one such phone marks it for all of them.
+            private static readonly HashSet<string> PhoneProxies = new HashSet<string> { "is_resproxy", "is_mobproxy" };
+
+            public class Rules
+            {
+                public IDictionary<string, bool> KickOn = new Dictionary<string, bool>();
+                public ICollection<string> KickCountries = new List<string>();
+                public ICollection<string> OnlyCountries = new List<string>();
+                public ICollection<string> KickNetworks = new List<string>();
+                public bool KickPhoneProxies;
+            }
+
             public struct Result
             {
                 public bool Kick;
-                public string Flag;
-                public string Note;
-                // The flags to kick on that the key's plan doesn't answer, when the rest of the answer stands.
+                // What did it, for the log, and which of the messages the player reads.
+                public string Why;
+                public string Message;
+                // Let in though the answer has a proxy, since it is on a phone network.
+                public bool Phone;
+                // What the config asks for and the key's plan doesn't answer, when the rest of the answer stands.
                 public List<string> Missing;
                 public string Error;
                 public bool Cacheable;
             }
 
-            public static Result Decide(int code, string body, IDictionary<string, bool> kickOn, bool keyed = true)
+            public static Result Decide(int code, string body, Rules rules)
             {
                 if (code != 200)
                 {
@@ -450,19 +558,19 @@ namespace Oxide.Plugins
                 {
                     return new Result { Error = $"unreadable answer: {e.Message}" };
                 }
-                if (IsTrue(answer["cap_reached"]))
+                if (IsTrue(answer["is_bogon"]))
                 {
-                    return new Result { Error = "the lookups with every flag are used up" };
+                    // An address of the owner's own network, which is in no country and on no list.
+                    return new Result { Cacheable = true };
                 }
-                int asked = 0;
                 var missing = new List<string>();
-                foreach (KeyValuePair<string, bool> flag in kickOn)
+                bool phone = false;
+                foreach (KeyValuePair<string, bool> flag in rules.KickOn)
                 {
                     if (!flag.Value || (IsTrue(answer["is_relay"]) && NotForRelays.Contains(flag.Key)))
                     {
                         continue;
                     }
-                    asked++;
                     JToken value = answer[flag.Key];
                     if (value == null || value.Type != JTokenType.Boolean)
                     {
@@ -470,15 +578,56 @@ namespace Oxide.Plugins
                     }
                     else if (IsTrue(value))
                     {
-                        return new Result { Kick = true, Flag = flag.Key, Cacheable = true };
+                        if (!rules.KickPhoneProxies && PhoneProxies.Contains(flag.Key) && IsTrue(answer["is_carrier"]))
+                        {
+                            phone = true;
+                            continue;
+                        }
+                        return Kicked("Kicked", flag.Key);
                     }
                 }
-                // Without a key some lookups answer a flag and others don't, so the next one may.
-                if (missing.Count > 0 && (!keyed || missing.Count == asked || missing.Contains("is_vpn")))
+                // After the flags, since a VPN's country and network are its own and not the player's.
+                string country = Text(answer["location"], "country");
+                if (rules.KickCountries.Count + rules.OnlyCountries.Count > 0)
                 {
-                    return new Result { Note = $"the answer has no {string.Join(", ", missing)}" };
+                    if (answer["location"] == null)
+                    {
+                        missing.Add("country");
+                    }
+                    // Kept, though no list names it, when nobody knows where the address is.
+                    else if (country != null && (rules.KickCountries.Contains(country)
+                        || (rules.OnlyCountries.Count > 0 && !rules.OnlyCountries.Contains(country))))
+                    {
+                        return Kicked("KickedCountry", "country " + country);
+                    }
                 }
-                return new Result { Cacheable = true, Missing = missing };
+                if (rules.KickNetworks.Count > 0)
+                {
+                    string number = Text(answer["asn"], "asn");
+                    if (answer["asn"] == null)
+                    {
+                        missing.Add("network");
+                    }
+                    else if (number != null && rules.KickNetworks.Contains("AS" + number))
+                    {
+                        return Kicked("KickedNetwork", "network AS" + number);
+                    }
+                }
+                return new Result { Cacheable = true, Missing = missing, Phone = phone };
+            }
+
+            private static Result Kicked(string message, string why)
+            {
+                return new Result { Kick = true, Message = message, Why = why, Cacheable = true };
+            }
+
+            // A member of one of the answer's groups, null where the answer has none.
+            private static string Text(JToken group, string name)
+            {
+                var members = group as JObject;
+                JToken value = members == null ? null : members[name];
+                string text = value is JValue ? value.ToString() : null;
+                return string.IsNullOrEmpty(text) ? null : text;
             }
 
             private static bool IsTrue(JToken value)
