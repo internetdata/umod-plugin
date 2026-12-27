@@ -359,6 +359,12 @@ namespace Oxide.Plugins
                 });
                 TakeList(file, "Kick countries", "a country's two-letter code", problems, read.KickCountries, Country);
                 TakeList(file, "Only countries", "a country's two-letter code", problems, read.OnlyCountries, Country);
+                var only = file.GetValue("Only countries", StringComparison.OrdinalIgnoreCase);
+                bool named = only != null && only.Type != JTokenType.Null && (only.HasValues || !(only is JArray));
+                if (named && read.OnlyCountries.Count == 0)
+                {
+                    problems.Add("\"Only countries\" names no country, so players from EVERY country get in");
+                }
                 TakeList(file, "Kick networks", "an AS number such as AS64500", problems, read.KickNetworks, Network);
                 Take(file, "Kick on", "a group of flags", problems, value =>
                 {
@@ -673,14 +679,27 @@ namespace Oxide.Plugins
                 if (raw.StartsWith("["))
                 {
                     int end = raw.IndexOf(']');
-                    return end > 1 ? raw.Substring(1, end - 1) : null;
+                    return end > 1 ? OneSpelling(raw.Substring(1, end - 1)) : null;
                 }
                 int colon = raw.IndexOf(':');
                 if (colon > 0 && colon == raw.LastIndexOf(':'))
                 {
                     return raw.Substring(0, colon);
                 }
-                return raw;
+                return OneSpelling(raw);
+            }
+
+            // IPv6 can be written many ways, and a server that takes both kinds writes IPv4 as IPv6 (::ffff:203.0.113.7).
+            private static string OneSpelling(string text)
+            {
+                const string Mapped = "::ffff:";
+                if (text.StartsWith(Mapped) && Uri.CheckHostName(text.Substring(Mapped.Length)) == UriHostNameType.IPv4)
+                {
+                    return text.Substring(Mapped.Length);
+                }
+                Uri uri;
+                return Uri.CheckHostName(text) == UriHostNameType.IPv6 && IsAddress(text)
+                    && Uri.TryCreate("http://[" + text + "]/", UriKind.Absolute, out uri) ? uri.Host.Trim('[', ']') : text;
             }
         }
     }

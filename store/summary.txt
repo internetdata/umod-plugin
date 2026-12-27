@@ -1,0 +1,1 @@
+Choose which countries can play on your server, and kick Tor, VPNs and networks you name

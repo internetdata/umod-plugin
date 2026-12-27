@@ -62,6 +62,10 @@ internal static partial class Tests
         Same("an address with its port", Verdict.Address("203.0.113.7:28015"), "203.0.113.7");
         Same("IPv6 alone", Verdict.Address("2001:db8::1"), "2001:db8::1");
         Same("IPv6 with its port", Verdict.Address("[2001:db8::1]:28015"), "2001:db8::1");
+        Same("IPv6 written out", Verdict.Address("2001:0db8:0:0:0:0:0:1"), "2001:db8::1");
+        Same("IPv6 written out, with its port", Verdict.Address("[2001:0DB8:0:0:0:0:0:1]:28015"), "2001:db8::1");
+        Same("IPv4 written as IPv6", Verdict.Address("::ffff:203.0.113.7"), "203.0.113.7");
+        Same("a range stays one, to be refused", Verdict.Address("2001:db8::/32"), "2001:db8::/32");
         Same("no address", Verdict.Address(""), null);
         True("a range is no address", !Verdict.IsAddress("203.0.113.0/24") && !Verdict.IsAddress("2001:db8::/32"));
         Same("IPv6 in capitals", Verdict.Address(" 2001:DB8::1 "), "2001:db8::1");
@@ -127,6 +131,13 @@ internal static partial class Tests
         string said = string.Join(" ", problems);
         True("each entry that is none is named", problems.Count == 5 && said.Contains("\"EU\"") && said.Contains("\"Austria\"")
             && said.Contains("\"Example Hosting\"") && said.Contains("\"Kick countries\" should be a list"));
+        problems.Clear();
+        PluginConfig.Read(JObject.Parse("{\"Only countries\":[\"Brazil\"]}"), problems);
+        True("a server for no country it knows is said to be open to all", problems.Count == 2 && problems[1].Contains("EVERY"));
+        PluginConfig.Read(JObject.Parse("{\"Only countries\":\"BR\"}"), problems);
+        True("so is one whose countries aren't a list", problems.Count == 4 && problems[3].Contains("EVERY"));
+        PluginConfig.Read(JObject.Parse("{\"Only countries\":[]}"), problems);
+        True("and one that names none is as it's meant", problems.Count == 4);
         var fresh = new PluginConfig();
         True("out of the box it kicks Tor alone, which any key answers", fresh.KickOn["is_tor"] && !fresh.KickOn["is_vpn"]
             && fresh.OnlyCountries.Count + fresh.KickCountries.Count + fresh.KickNetworks.Count == 0 && !fresh.KickPhoneProxies);
