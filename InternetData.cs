@@ -693,13 +693,17 @@ namespace Oxide.Plugins
             private static string OneSpelling(string text)
             {
                 const string Mapped = "::ffff:";
-                if (text.StartsWith(Mapped) && Uri.CheckHostName(text.Substring(Mapped.Length)) == UriHostNameType.IPv4)
-                {
-                    return text.Substring(Mapped.Length);
-                }
                 Uri uri;
-                return Uri.CheckHostName(text) == UriHostNameType.IPv6 && IsAddress(text)
+                string shortest = Uri.CheckHostName(text) == UriHostNameType.IPv6 && IsAddress(text)
                     && Uri.TryCreate("http://[" + text + "]/", UriKind.Absolute, out uri) ? uri.Host.Trim('[', ']') : text;
+                foreach (string spelling in new[] { shortest, text })
+                {
+                    if (spelling.StartsWith(Mapped) && Uri.CheckHostName(spelling.Substring(Mapped.Length)) == UriHostNameType.IPv4)
+                    {
+                        return spelling.Substring(Mapped.Length);
+                    }
+                }
+                return shortest;
             }
         }
     }

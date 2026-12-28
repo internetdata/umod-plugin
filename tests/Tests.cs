@@ -65,6 +65,8 @@ internal static partial class Tests
         Same("IPv6 written out", Verdict.Address("2001:0db8:0:0:0:0:0:1"), "2001:db8::1");
         Same("IPv6 written out, with its port", Verdict.Address("[2001:0DB8:0:0:0:0:0:1]:28015"), "2001:db8::1");
         Same("IPv4 written as IPv6", Verdict.Address("::ffff:203.0.113.7"), "203.0.113.7");
+        Same("IPv4 written as IPv6, in hex", Verdict.Address("::ffff:cb00:7107"), "203.0.113.7");
+        Same("IPv4 written as IPv6, written out", Verdict.Address("0:0:0:0:0:FFFF:203.0.113.7"), "203.0.113.7");
         Same("a range stays one, to be refused", Verdict.Address("2001:db8::/32"), "2001:db8::/32");
         Same("no address", Verdict.Address(""), null);
         True("a range is no address", !Verdict.IsAddress("203.0.113.0/24") && !Verdict.IsAddress("2001:db8::/32"));
