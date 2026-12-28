@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 0.1.1 - 2026-12-28
+
+### Fixes
+
+- Never look up a player at an allowed IPv4 address the server writes as IPv6, in two more spellings, such as `::ffff:cb00:7107` ([`dbe7715`](https://github.com/internetdata/umod-plugin/commit/dbe7715fbeedfd00ed6082e59de580b155260e38))
+
 ## 0.1.0 - 2026-12-27
 
 ### Features
