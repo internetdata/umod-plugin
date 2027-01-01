@@ -7,7 +7,7 @@ using Oxide.Core.Libraries.Covalence;
 
 namespace Oxide.Plugins
 {
-    [Info("InternetData", "InternetData", "0.1.1")]
+    [Info("InternetData", "InternetData", "0.1.2")]
     [Description("Lets players in by country and network, and keeps out Tor, VPNs and proxies, by each address as it joins.")]
     public class InternetData : CovalencePlugin
     {

@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff.
 
+## 0.1.2 - 2027-01-01
+
+### Fixes
+
+- Let in a public proxy on a mobile carrier's IP address by default, as a residential or mobile proxy there already was. Thousands of phones share the address, and one in nine public proxies is on one. The server's log names each. To keep kicking them, set `Kick proxies on phone networks` to `true` ([`20bceeb`](https://github.com/internetdata/umod-plugin/commit/20bceeb08c62a3b09ca51a40cf26e50b805429e8))
+
 ## 0.1.1 - 2026-12-28
 
 ### Fixes
