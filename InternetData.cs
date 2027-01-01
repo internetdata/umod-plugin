@@ -518,9 +518,12 @@ namespace Oxide.Plugins
                 "is_hosting", "is_resproxy", "is_dcproxy", "is_ispproxy", "is_mobproxy", "is_pubproxy",
             };
 
-            // The two kinds a phone with a proxy app is seen as. A phone network puts thousands of people behind one address, and
-            // one such phone marks it for all of them.
-            private static readonly HashSet<string> PhoneProxies = new HashSet<string> { "is_resproxy", "is_mobproxy" };
+            // The kinds a phone network's own address is listed as. It has thousands of people behind it, and one phone with a
+            // proxy app, or one public proxy, marks it for all of them.
+            private static readonly HashSet<string> PhoneProxies = new HashSet<string>
+            {
+                "is_resproxy", "is_mobproxy", "is_pubproxy",
+            };
 
             public class Rules
             {

@@ -31,7 +31,7 @@ When someone joins from anywhere else, the console says so:
 | `Kick countries` | Countries that can't. |
 | `Kick networks` | Networks that can't, by AS number, such as `AS14061`. [Look up a player's IP address](https://internetdata.io/?utm_source=readme&utm_medium=referral&utm_campaign=umod-plugin) to find theirs. |
 | `Kick on` | The kinds of connection to kick, each `true` or `false`. Only `is_tor` is on at first. |
-| `Kick proxies on phone networks` | `false` lets in a home or mobile proxy when it's on a phone network, because thousands of phones share that IP address and one with a proxy app marks it for all. |
+| `Kick proxies on phone networks` | `false` lets in a home, mobile or public proxy when it's on a phone network, because thousands of phones share that IP address and one proxy marks it for all. |
 | `Allowed addresses` | IP addresses that are never checked. It takes no ranges. |
 | `Cache minutes` | How long an answer is kept, 60 minutes at first. A player who comes back in that time costs no lookup. |
 

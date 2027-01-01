@@ -83,11 +83,13 @@ internal static partial class Tests
 
     private static void Phones()
     {
-        const string phone = "{\"is_carrier\":true,\"is_mobproxy\":true,\"is_ispproxy\":false}";
-        Verdict.Rules proxies = On("is_mobproxy", "is_ispproxy");
+        const string phone = "{\"is_carrier\":true,\"is_mobproxy\":true,\"is_ispproxy\":false,\"is_pubproxy\":false}";
+        Verdict.Rules proxies = On("is_mobproxy", "is_ispproxy", "is_pubproxy");
         Verdict.Result let = Verdict.Decide(200, phone, proxies);
         Check("a proxy on a phone network is let in", let, kick: false, cacheable: true);
         True("and said so", let.Phone);
+        Check("so is a public proxy there", Verdict.Decide(200, phone.Replace("\"is_pubproxy\":false", "\"is_pubproxy\":true"), proxies),
+            kick: false, cacheable: true);
         Check("a server's proxy there is kicked",
             Verdict.Decide(200, phone.Replace("\"is_ispproxy\":false", "\"is_ispproxy\":true"), proxies),
             kick: true, why: "is_ispproxy", cacheable: true);

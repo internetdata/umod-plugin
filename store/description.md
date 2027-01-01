@@ -21,7 +21,7 @@
 - Players are kicked just after they join. A plugin only hears about a player once they've connected, and they can be in for up to 5 seconds.
 - If a lookup fails or your quota is used up, players get in and the console says why.
 - Players who join together from one IP address cost one lookup, and an answer is kept for an hour.
-- A home or mobile proxy on a phone network is let in at first, since thousands of phones share that IP address.
+- A home, mobile or public proxy on a phone network is let in at first, since thousands of phones share that IP address.
 
 ## Permission
 
